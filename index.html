@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{height:100%;margin:0;background:#000;overflow:hidden;font-family:"Segoe UI",Arial,sans-serif;color:#d9ecff}
+#orb{position:fixed;top:0;left:0;width:100%;height:100%;display:block}
+#clock{position:fixed;top:4%;right:4%;text-align:right;line-height:1}
+#time{font-size:64px;font-weight:200;letter-spacing:2px}
+#day{margin-top:10px;font-size:24px;color:#6f8ba6}
+#msg{position:fixed;left:10%;right:10%;bottom:14%;text-align:center}
+#you{font-size:28px;color:#6f8ba6;min-height:34px}
+#bot{margin-top:12px;font-size:40px;font-weight:300;min-height:50px}
+#code{position:fixed;left:0;right:0;bottom:3%;text-align:center;font-size:22px;color:#6f8ba6}
+</style>
+</head>
+<body>
+<canvas id="orb"></canvas>
+<div id="clock"><div id="time">--:--</div><div id="day"></div></div>
+<div id="msg"><div id="you"></div><div id="bot"></div></div>
+<div id="code"></div>
+<script src="firebase-config.js"></script>
+<script>
+(function(){
+  var DB=window.JARVIS_DB;
+  // código da sala (4 números), guardado na TV
+  var code=null;
+  try{code=localStorage.getItem('jarvis_code');}catch(e){}
+  if(!code){code=String(1000+Math.floor(Math.random()*9000));try{localStorage.setItem('jarvis_code',code);}catch(e){}}
+  document.getElementById('code').textContent='Código para o celular: '+code;
+
+  // ---- bola ----
+  var cv=document.getElementById('orb'),cx=cv.getContext('2d'),W,H,t=0,boost=0;
+  function size(){W=cv.width=innerWidth;H=cv.height=innerHeight}
+  window.addEventListener('resize',size);size();
+  function frame(){
+    t+=0.016+boost*0.03; if(boost>0)boost-=0.01;
+    var r=Math.min(W,H)*0.17*(1+(0.035+boost*0.05)*Math.sin(t*1.6));
+    var cy=H*0.42;
+    cx.clearRect(0,0,W,H);
+    var g=cx.createRadialGradient(W/2,cy,r*0.2,W/2,cy,r*2.6);
+    g.addColorStop(0,'rgba(30,167,255,.45)');g.addColorStop(1,'rgba(10,108,255,0)');
+    cx.fillStyle=g;cx.fillRect(0,0,W,H);
+    var b=cx.createRadialGradient(W/2-r*.25,cy-r*.3,r*.1,W/2,cy,r);
+    b.addColorStop(0,'#bfe8ff');b.addColorStop(.45,'#1ea7ff');b.addColorStop(1,'#0a4fd0');
+    cx.beginPath();cx.arc(W/2,cy,r,0,Math.PI*2);cx.fillStyle=b;cx.fill();
+    cx.lineWidth=Math.max(1,r*.02);
+    for(var i=0;i<2;i++){
+      cx.beginPath();
+      cx.arc(W/2,cy,r*(1.25+i*.18),t*(i?-.7:.9),t*(i?-.7:.9)+Math.PI*1.1);
+      cx.strokeStyle='rgba(120,200,255,'+(0.5-i*.2)+')';cx.stroke();
+    }
+    requestAnimationFrame(frame);
+  }
+  frame();
+
+  // ---- relógio ----
+  var dias=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
+  function tick(){
+    var d=new Date(),h=('0'+d.getHours()).slice(-2),m=('0'+d.getMinutes()).slice(-2);
+    document.getElementById('time').textContent=h+':'+m;
+    document.getElementById('day').textContent=dias[d.getDay()];
+  }
+  tick();setInterval(tick,1000);
+
+  // ---- comandos ----
+  function responder(txt){
+    var s=txt.toLowerCase().trim();
+    if(/^(horas?|que horas)/.test(s)){var d=new Date();return 'São '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+    if(/^(dia|que dia)/.test(s)){var n=new Date();return 'Hoje é '+dias[n.getDay()]+', '+n.getDate()+'/'+(n.getMonth()+1);}
+    var m=s.match(/^abrir (.+)/);
+    if(m){
+      var site=m[1].replace(/\s+/g,'');
+      if(!/\./.test(site))site+='.com';
+      setTimeout(function(){location.href='https://'+site;},1200);
+      return 'Abrindo '+site+'...';
+    }
+    if(s==='limpar')return '';
+    return 'Recebi: '+txt;
+  }
+
+  // ---- recebe do celular ----
+  var last=0;
+  function poll(){
+    if(!DB||DB.indexOf('COLE-AQUI')>-1){document.getElementById('bot').textContent='Falta colocar o endereço do Firebase';return;}
+    var x=new XMLHttpRequest();
+    x.open('GET',DB+'/rooms/'+code+'/msg.json');
+    x.onload=function(){
+      try{
+        var d=JSON.parse(x.responseText);
+        if(d&&d.n&&d.n!==last){
+          if(last!==0||true){
+            last=d.n;
+            boost=1;
+            document.getElementById('you').textContent=d.t?('Você: '+d.t):'';
+            document.getElementById('bot').textContent=responder(d.t||'');
+          }
+        }
+      }catch(e){}
+    };
+    x.send();
+  }
+  // ignora mensagem antiga que já estava lá quando a TV abriu
+  (function init(){
+    if(!DB||DB.indexOf('COLE-AQUI')>-1){poll();return;}
+    var x=new XMLHttpRequest();
+    x.open('GET',DB+'/rooms/'+code+'/msg.json');
+    x.onload=function(){try{var d=JSON.parse(x.responseText);if(d&&d.n)last=d.n;}catch(e){}setInterval(poll,1000);};
+    x.onerror=function(){setInterval(poll,1000);};
+    x.send();
+  })();
+})();
+</script>
+</body>
+</html>

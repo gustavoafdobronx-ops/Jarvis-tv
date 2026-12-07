@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Jarvis - Controle</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{margin:0;min-height:100%;background:#000;color:#d9ecff;font-family:"Segoe UI",Arial,sans-serif}
+body{padding:24px;box-sizing:border-box;max-width:560px;margin:0 auto}
+h1{font-weight:300;font-size:26px;margin:8px 0 20px}
+input{width:100%;box-sizing:border-box;padding:16px;font-size:20px;border-radius:12px;border:1px solid #1ea7ff;background:#050d18;color:#d9ecff;outline:none}
+button{width:100%;margin-top:12px;padding:16px;font-size:20px;border-radius:12px;border:0;background:#1ea7ff;color:#00131f;font-weight:600}
+#status{margin-top:16px;color:#6f8ba6;min-height:24px}
+.sec{margin-bottom:28px}
+#chips button{width:auto;display:inline-block;margin:6px 6px 0 0;padding:10px 14px;font-size:16px;background:#0a2038;color:#bfe8ff;font-weight:400}
+</style>
+</head>
+<body>
+<h1>Jarvis</h1>
+<div class="sec" id="pair">
+  <input id="code" inputmode="numeric" maxlength="4" placeholder="Código que aparece na TV">
+  <button id="save">Conectar</button>
+</div>
+<div class="sec" id="send" style="display:none">
+  <input id="txt" placeholder="Escreva pro Jarvis...">
+  <button id="go">Enviar</button>
+  <div id="chips"></div>
+  <button id="change" style="background:#0a2038;color:#6f8ba6;font-weight:400;margin-top:28px;font-size:16px">Trocar código</button>
+</div>
+<div id="status"></div>
+<script src="firebase-config.js"></script>
+<script>
+(function(){
+  var DB=window.JARVIS_DB,code=null;
+  function $(i){return document.getElementById(i)}
+  try{code=localStorage.getItem('jarvis_code_cel');}catch(e){}
+  function show(){
+    $('pair').style.display=code?'none':'block';
+    $('send').style.display=code?'block':'none';
+    if(code)$('status').textContent='Conectado à TV '+code;
+  }
+  show();
+  $('save').onclick=function(){
+    var c=$('code').value.replace(/\D/g,'');
+    if(c.length!==4){$('status').textContent='O código tem 4 números';return;}
+    code=c;try{localStorage.setItem('jarvis_code_cel',c);}catch(e){}
+    show();
+  };
+  $('change').onclick=function(){code=null;try{localStorage.removeItem('jarvis_code_cel');}catch(e){}$('status').textContent='';show();};
+  function enviar(texto){
+    texto=(texto||'').trim();
+    if(!texto)return;
+    if(DB.indexOf('COLE-AQUI')>-1){$('status').textContent='Falta colocar o endereço do Firebase';return;}
+    $('status').textContent='Enviando...';
+    fetch(DB+'/rooms/'+code+'/msg.json',{method:'PUT',body:JSON.stringify({t:texto,n:Date.now()})})
+      .then(function(r){if(!r.ok)throw 0;$('status').textContent='Enviado ✓';$('txt').value='';})
+      .catch(function(){$('status').textContent='Não consegui enviar. Confere o Firebase.';});
+  }
+  $('go').onclick=function(){enviar($('txt').value)};
+  $('txt').onkeydown=function(e){if(e.key==='Enter')enviar($('txt').value)};
+  ['horas','dia','abrir youtube','abrir google','limpar'].forEach(function(c){
+    var b=document.createElement('button');b.textContent=c;b.onclick=function(){enviar(c)};$('chips').appendChild(b);
+  });
+})();
+</script>
+</body>
+</html>
